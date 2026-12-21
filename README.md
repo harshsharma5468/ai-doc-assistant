@@ -1,14 +1,21 @@
 # 🧠 AI Document Assistant
 
-> Production-grade RAG pipeline with LangChain, FAISS/ChromaDB, FastAPI, Streamlit, and full AWS EC2 deployment via Docker.
+> Document question-answering portfolio project with LangChain, vector retrieval, cross-encoder reranking, evaluation, FastAPI and Streamlit. Docker and EC2 deployment configuration is included; no live deployment is asserted.
 
-[![CI/CD](https://github.com/YOUR_ORG/ai-doc-assistant/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/YOUR_ORG/ai-doc-assistant/actions)
+[![CI/CD](https://github.com/harshsharma5468/ai-doc-assistant/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/harshsharma5468/ai-doc-assistant/actions)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-green.svg)](https://fastapi.tiangolo.com)
 [![LangChain](https://img.shields.io/badge/LangChain-0.2-orange.svg)](https://langchain.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
+
+## Implementation and evaluation
+
+- [RAG pipeline](backend/app/services/rag_pipeline.py): namespaced retrieval, MMR/similarity routing, and cross-encoder reranking.
+- [Evaluation service](backend/app/services/evaluation.py): relevance, faithfulness and context metrics.
+- [API tests](backend/tests/test_api.py): mocked service and endpoint checks.
+
+The evaluation implementation is available for reproducible assessment; no independent Precision@3 improvement or latency benchmark is claimed here.
 
 ## Architecture Overview
 
@@ -59,7 +66,7 @@
 ### 1. Clone & Configure
 
 ```bash
-git clone https://github.com/YOUR_ORG/ai-doc-assistant.git
+git clone https://github.com/harshsharma5468/ai-doc-assistant.git
 cd ai-doc-assistant
 cp .env.example .env
 # Edit .env and set OPENAI_API_KEY
@@ -150,7 +157,7 @@ curl -X POST http://localhost:8000/api/v1/evaluate/ \
 ssh -i your-key.pem ec2-user@YOUR_EC2_IP
 
 # Download and run setup
-curl -sSL https://raw.githubusercontent.com/YOUR_ORG/ai-doc-assistant/main/scripts/setup-ec2.sh | sudo bash
+curl -sSL https://raw.githubusercontent.com/harshsharma5468/ai-doc-assistant/main/scripts/setup-ec2.sh | sudo bash
 ```
 
 ### 3. Set API Keys & Start
@@ -250,4 +257,4 @@ mypy app --ignore-missing-imports
 ---
 
 ## License
-MIT © Your Organization
+No standalone license file is included in this repository.
