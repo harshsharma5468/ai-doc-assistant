@@ -17,7 +17,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY --from=builder /install /usr/local
 
-RUN groupadd -r streamlit && useradd -r -g streamlit streamlit
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -r streamlit && useradd -r -g streamlit streamlit
 
 WORKDIR /app
 COPY app.py .

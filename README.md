@@ -26,7 +26,7 @@ The evaluation implementation is available for reproducible assessment; no indep
 │   Streamlit  │           FastAPI Backend            │    Infrastructure     │
 │   Frontend   │                                      │                       │
 │              │  ┌──────────────────────────────┐    │  • FAISS / ChromaDB   │
-│  • Chat UI   │  │         RAG Pipeline          │    │  • Redis (memory)     │
+│  • Chat UI   │  │         RAG Pipeline          │    │  • Redis (configured)   │
 │  • Doc upload│  │                               │    │  • Prometheus         │
 │  • Eval dash │  │  Retrieve → Rerank → Generate │    │  • Grafana            │
 │  • Source     │  │                               │    │  • Nginx              │
@@ -47,12 +47,12 @@ The evaluation implementation is available for reproducible assessment; no indep
 | **Retrieval** | MMR (diversity-aware) or similarity search with score threshold |
 | **Reranking** | Cross-encoder `ms-marco-MiniLM-L-6-v2` for precision boost |
 | **LLM** | OpenAI GPT-4o-mini, Anthropic Claude, or fully local Ollama (Llama3) |
-| **Memory** | Windowed conversation buffer per session (Redis-backed) |
+| **Memory** | Windowed in-memory conversation buffer per session (process-local; not Redis-backed) |
 | **Evaluation** | RAGAS: answer relevance, faithfulness, context precision/recall |
 | **Streaming** | Server-Sent Events (SSE) for real-time token streaming |
 | **Observability** | Prometheus metrics + Grafana dashboards + structured JSON logs |
-| **CI/CD** | GitHub Actions: lint → test → build → security scan → deploy |
-| **Deployment** | Docker Compose on AWS EC2 with blue/green production deploys |
+| **CI/CD** | GitHub Actions: lint, Bandit, tests and type checks → container builds; main-branch vulnerability scan |
+| **Deployment** | Docker Compose and EC2 setup configuration; automated deployment jobs are placeholders |
 
 ---
 
@@ -168,11 +168,9 @@ sudo systemctl status ai-doc-assistant
 ```
 
 ### 4. CI/CD Setup (GitHub Actions)
-Add these secrets to your GitHub repository:
-- `EC2_PRIVATE_KEY` — SSH private key for EC2
-- `PRODUCTION_HOST` — EC2 public IP/DNS
-- `STAGING_HOST` — Staging EC2 IP/DNS
-- `SLACK_WEBHOOK_URL` — (optional) deployment notifications
+The CI workflow requires Ruff, Bandit (medium/high findings), pytest and MyPy to pass before both Docker images are built. The coverage XML is retained as a workflow artifact. To enable optional Codecov upload, add the `CODECOV_TOKEN` repository secret.
+
+The staging and production deployment steps currently contain placeholders; configure actual deployment commands and health checks for your environment before enabling automated deployments. No live deployment is claimed.
 
 ---
 

@@ -2,6 +2,7 @@
 FastAPI dependency injection.
 All services are constructed once at startup and injected via Depends().
 """
+
 from __future__ import annotations
 
 from typing import Annotated
@@ -40,6 +41,7 @@ def initialize_services() -> None:
 
 
 # ── FastAPI Dependency Functions ───────────────────────────────────────────────
+
 
 def get_vector_store() -> VectorStoreService:
     assert _vector_store is not None, "Services not initialized"

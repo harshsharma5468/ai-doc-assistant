@@ -2,29 +2,28 @@
 Document ingestion pipeline.
 Handles loading, splitting, embedding, and storing documents.
 """
+
 from __future__ import annotations
 
 import hashlib
 import mimetypes
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from uuid import uuid4
+from typing import Any
 
 import structlog
-from langchain_core.documents import Document
 from langchain_community.document_loaders import (
-    PyPDFLoader,
     Docx2txtLoader,
+    PyPDFLoader,
     TextLoader,
-    UnstructuredMarkdownLoader,
     UnstructuredHTMLLoader,
+    UnstructuredMarkdownLoader,
 )
+from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.core.config import get_settings
 from app.models.schemas import (
-    DocumentChunk,
     DocumentMetadata,
     DocumentRecord,
     DocumentStatus,
@@ -72,8 +71,8 @@ class DocumentProcessor:
         file_path: Path,
         document_id: str,
         namespace: str = "default",
-        custom_metadata: Optional[Dict[str, Any]] = None,
-    ) -> Tuple[DocumentRecord, int]:
+        custom_metadata: dict[str, Any] | None = None,
+    ) -> tuple[DocumentRecord, int]:
         """
         Full pipeline: load → chunk → embed → store.
         Returns (DocumentRecord, chunk_count).
@@ -115,12 +114,11 @@ class DocumentProcessor:
 
     # ── Internal Steps ────────────────────────────────────────────────────
 
-    async def _load(self, file_path: Path) -> List[Document]:
+    async def _load(self, file_path: Path) -> list[Document]:
         suffix = file_path.suffix.lower()
         if suffix not in LOADER_MAP:
             raise ValueError(
-                f"Unsupported file type: {suffix}. "
-                f"Supported: {list(LOADER_MAP.keys())}"
+                f"Unsupported file type: {suffix}. Supported: {list(LOADER_MAP.keys())}"
             )
         loader_cls = LOADER_MAP[suffix]
         loader = loader_cls(str(file_path))
@@ -129,11 +127,11 @@ class DocumentProcessor:
 
     def _split(
         self,
-        docs: List[Document],
+        docs: list[Document],
         document_id: str,
         namespace: str,
-        custom_metadata: Dict[str, Any],
-    ) -> List[Document]:
+        custom_metadata: dict[str, Any],
+    ) -> list[Document]:
         chunks = self._splitter.split_documents(docs)
         for idx, chunk in enumerate(chunks):
             chunk_id = _make_chunk_id(document_id, idx)
@@ -148,15 +146,11 @@ class DocumentProcessor:
             )
         return chunks
 
-    def _extract_metadata(
-        self, file_path: Path, docs: List[Document]
-    ) -> DocumentMetadata:
+    def _extract_metadata(self, file_path: Path, docs: list[Document]) -> DocumentMetadata:
         stat = file_path.stat()
         mime, _ = mimetypes.guess_type(str(file_path))
         word_count = sum(len(d.page_content.split()) for d in docs)
-        page_count = max(
-            (d.metadata.get("page", 0) for d in docs), default=0
-        ) or len(docs)
+        page_count = max((d.metadata.get("page", 0) for d in docs), default=0) or len(docs)
 
         return DocumentMetadata(
             filename=file_path.name,
@@ -169,4 +163,5 @@ class DocumentProcessor:
 
 def _make_chunk_id(document_id: str, index: int) -> str:
     raw = f"{document_id}:{index}"
-    return hashlib.md5(raw.encode()).hexdigest()
+    # Stable, non-security identifier: keep existing persisted chunk IDs compatible.
+    return hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest()

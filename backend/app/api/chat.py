@@ -2,16 +2,16 @@
 Chat / RAG query endpoints.
 Supports standard JSON responses and Server-Sent Events for streaming.
 """
+
 from __future__ import annotations
 
 import asyncio
 import json
-import time
 import uuid
-from typing import AsyncGenerator, Optional
+from collections.abc import AsyncGenerator
 
 import structlog
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from app.core.config import get_settings
@@ -20,7 +20,6 @@ from app.models.schemas import (
     ChatRequest,
     ChatResponse,
     ConversationHistory,
-    SearchType,
 )
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
@@ -123,11 +122,13 @@ async def chat_stream(
 
         # Emit sources
         sources_data = [s.model_dump() for s in result["sources"]]
-        yield _sse_event({
-            "type": "sources",
-            "sources": sources_data,
-            "turn": result["turn_count"],
-        })
+        yield _sse_event(
+            {
+                "type": "sources",
+                "sources": sources_data,
+                "turn": result["turn_count"],
+            }
+        )
         yield _sse_event({"type": "done"})
 
     return StreamingResponse(
@@ -155,7 +156,9 @@ async def get_history(session_id: str, rag: RAGPipelineDep):
         messages=messages,
         document_namespace="default",
         created_at=messages[0].timestamp if messages else __import__("datetime").datetime.utcnow(),
-        last_activity=messages[-1].timestamp if messages else __import__("datetime").datetime.utcnow(),
+        last_activity=messages[-1].timestamp
+        if messages
+        else __import__("datetime").datetime.utcnow(),
         turn_count=len([m for m in messages if m.role.value == "user"]),
     )
 
@@ -171,6 +174,7 @@ async def clear_session(session_id: str, rag: RAGPipelineDep):
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _sse_event(data: dict) -> str:
     return f"data: {json.dumps(data)}\n\n"

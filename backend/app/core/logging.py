@@ -2,6 +2,7 @@
 Structured logging with structlog.
 JSON output in production, pretty-printed in development.
 """
+
 from __future__ import annotations
 
 import logging
@@ -14,9 +15,7 @@ from structlog.types import EventDict, WrappedLogger
 from app.core.config import Environment, get_settings
 
 
-def _add_app_info(
-    logger: WrappedLogger, method_name: str, event_dict: EventDict
-) -> EventDict:
+def _add_app_info(logger: WrappedLogger, method_name: str, event_dict: EventDict) -> EventDict:
     settings = get_settings()
     event_dict["app"] = settings.APP_NAME
     event_dict["version"] = settings.APP_VERSION

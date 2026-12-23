@@ -2,12 +2,11 @@
 Document management endpoints.
 Upload, list, delete, and inspect documents.
 """
+
 from __future__ import annotations
 
-import shutil
 import uuid
 from pathlib import Path
-from typing import List, Optional
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, UploadFile, status
@@ -20,6 +19,7 @@ from app.models.schemas import (
     DocumentStatus,
     DocumentUploadResponse,
 )
+from app.services.document_processor import DocumentProcessor
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 logger = structlog.get_logger(__name__)
@@ -40,7 +40,7 @@ async def upload_document(
     doc_processor: DocProcessorDep,
     file: UploadFile = File(..., description="PDF, DOCX, TXT, MD, or HTML"),
     namespace: str = Form(default="default", description="Collection namespace"),
-    metadata: Optional[str] = Form(default=None, description="JSON metadata string"),
+    metadata: str | None = Form(default=None, description="JSON metadata string"),
 ):
     """
     Upload a document for RAG indexing.
@@ -75,9 +75,7 @@ async def upload_document(
     _documents[document_id] = record
     logger.info("document_uploaded", document_id=document_id, filename=file.filename)
 
-    background_tasks.add_task(
-        _index_document, document_id, dest_path, namespace, doc_processor
-    )
+    background_tasks.add_task(_index_document, document_id, dest_path, namespace, doc_processor)
 
     return DocumentUploadResponse(
         document_id=document_id,
@@ -105,8 +103,8 @@ async def get_document(document_id: str):
     summary="List all documents",
 )
 async def list_documents(
-    namespace: Optional[str] = Query(default=None),
-    status: Optional[DocumentStatus] = Query(default=None),
+    namespace: str | None = Query(default=None),
+    status: DocumentStatus | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ):
@@ -168,11 +166,12 @@ async def document_stats(document_id: str, vector_store: VectorStoreDep):
 
 # ── Background Tasks ──────────────────────────────────────────────────────────
 
+
 async def _index_document(
     document_id: str,
     file_path: Path,
     namespace: str,
-    doc_processor: "DocumentProcessor",  # noqa: F821
+    doc_processor: DocumentProcessor,
 ) -> None:
     record = _documents.get(document_id)
     if not record:

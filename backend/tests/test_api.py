@@ -2,16 +2,17 @@
 Integration + unit tests for the RAG API.
 Uses FastAPI TestClient (synchronous) for all HTTP tests.
 """
+
 from __future__ import annotations
 
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
+
 
 @pytest.fixture(scope="session")
 def mock_settings(tmp_path_factory):
@@ -75,6 +76,7 @@ def app(mock_settings):
     MockVS.return_value = mock_vs_instance
 
     from app.main import create_app
+
     _app = create_app()
 
     # Build mock services
@@ -82,23 +84,24 @@ def app(mock_settings):
     from app.services.evaluation import EvaluationService
 
     mock_rag = MagicMock(spec=RAGPipeline)
-    mock_rag.query = AsyncMock(return_value=MagicMock(
-        answer="ok",
-        sources=[],
-        session_id="s1",
-        evaluation=None,
-        processing_time=0.1,
-    ))
-    # Raise 404 for any session ID — matches test_chat_history_not_found
-    def _get_history(session_id: str):
-        raise HTTPException(status_code=404, detail="Session not found")
-    mock_rag.get_chat_history = MagicMock(side_effect=_get_history)
+    mock_rag.query = AsyncMock(
+        return_value=MagicMock(
+            answer="ok",
+            sources=[],
+            session_id="s1",
+            evaluation=None,
+            processing_time=0.1,
+        )
+    )
+    # The real service returns an empty list for unknown sessions.
+    mock_rag.get_history = MagicMock(return_value=[])
     mock_rag.clear_session = MagicMock()
 
     mock_eval = MagicMock(spec=EvaluationService)
 
     # Wire dependency overrides
     from app.core.dependencies import get_eval_service, get_rag_pipeline, get_vector_store
+
     _app.dependency_overrides[get_vector_store] = lambda: mock_vs_instance
     _app.dependency_overrides[get_rag_pipeline] = lambda: mock_rag
     _app.dependency_overrides[get_eval_service] = lambda: mock_eval
@@ -127,6 +130,7 @@ def client(app):
 
 # ── Health Tests ──────────────────────────────────────────────────────────────
 
+
 class TestHealth:
     def test_liveness(self, client):
         r = client.get("/health/live")
@@ -148,7 +152,23 @@ class TestHealth:
         assert "version" in r.json()
 
 
+class TestEvaluationMetrics:
+    def test_metrics_returns_vector_store_stats(self, client, app):
+        from app.core.dependencies import get_vector_store
+
+        store = app.dependency_overrides[get_vector_store]()
+        with patch.object(
+            store, "get_store_stats", new=AsyncMock(return_value={"total_vectors": 2})
+        ) as stats:
+            r = client.get("/api/v1/evaluate/metrics", params={"namespace": "example"})
+            stats.assert_awaited_once_with("example")
+        assert r.status_code == 200
+        assert r.json()["namespace"] == "example"
+        assert r.json()["vector_store_stats"]["total_vectors"] == 2
+
+
 # ── Document Upload Tests ─────────────────────────────────────────────────────
+
 
 class TestDocumentUpload:
     def test_upload_unsupported_format(self, client):
@@ -177,6 +197,7 @@ class TestDocumentUpload:
 
 # ── Chat Tests ────────────────────────────────────────────────────────────────
 
+
 class TestChat:
     def test_chat_request_validation(self, client):
         # Empty message is rejected by pydantic field validation → 422.
@@ -189,9 +210,24 @@ class TestChat:
         assert r.status_code == 422
 
     def test_chat_history_not_found(self, client):
-        # mock_rag.get_chat_history raises HTTPException(404) for all session IDs.
+        # The route converts the service’s empty history into an HTTP 404.
         r = client.get("/api/v1/chat/nonexistent-session/history")
         assert r.status_code == 404
+        assert r.json()["detail"] == "Session not found or empty"
+
+    def test_chat_history_found(self, client, app):
+        from app.core.dependencies import get_rag_pipeline
+        from app.models.schemas import ChatMessage, MessageRole
+
+        rag = app.dependency_overrides[get_rag_pipeline]()
+        messages = [ChatMessage(role=MessageRole.USER, content="Hello")]
+        with patch.object(rag, "get_history", return_value=messages) as get_history:
+            r = client.get("/api/v1/chat/example/history")
+            get_history.assert_called_once_with("example")
+        assert r.status_code == 200
+        assert r.json()["session_id"] == "example"
+        assert r.json()["messages"][0]["content"] == "Hello"
+        assert r.json()["turn_count"] == 1
 
     def test_clear_nonexistent_session(self, client):
         # DELETE is idempotent; 204 is correct even for unknown sessions.
@@ -200,6 +236,7 @@ class TestChat:
 
 
 # ── RAG Pipeline Unit Tests ───────────────────────────────────────────────────
+
 
 class TestRAGPipeline:
     def test_format_context(self):
@@ -240,14 +277,54 @@ class TestRAGPipeline:
         from app.services.rag_pipeline import RAGPipeline
 
         docs = [
-            Document(page_content="A", metadata={"chunk_id": "same", "document_id": "d1", "filename": "f.pdf"}),
-            Document(page_content="B", metadata={"chunk_id": "same", "document_id": "d1", "filename": "f.pdf"}),
+            Document(
+                page_content="A",
+                metadata={"chunk_id": "same", "document_id": "d1", "filename": "f.pdf"},
+            ),
+            Document(
+                page_content="B",
+                metadata={"chunk_id": "same", "document_id": "d1", "filename": "f.pdf"},
+            ),
         ]
         sources = RAGPipeline._build_sources(docs, [0.9, 0.8])
         assert len(sources) == 1
 
 
+class TestSecurityAndCompatibility:
+    def test_chunk_id_is_stable(self, client):
+        from app.services.document_processor import _make_chunk_id
+
+        assert _make_chunk_id("doc-1", 0) == "f84c3d2ac742e306fb806f976a911a65"
+        assert _make_chunk_id("doc-1", 1) != _make_chunk_id("doc-1", 0)
+
+    def test_chat_response_preserves_model_used(self, client):
+        from app.models.schemas import ChatResponse
+
+        result = ChatResponse(
+            session_id="test",
+            answer="ok",
+            conversation_turn=1,
+            latency_ms=1.0,
+            model_used="test-model",
+        )
+        assert result.model_dump()["model_used"] == "test-model"
+
+    @pytest.mark.asyncio
+    async def test_retriever_ainvoke(self, client):
+        from langchain_core.documents import Document
+        from app.services.rag_pipeline import NamespacedRetriever
+
+        docs = [Document(page_content="retrieved")]
+        store = MagicMock()
+        store.mmr_search = AsyncMock(return_value=docs)
+        # Construct without Pydantic validation because the real service is mocked.
+        retriever = NamespacedRetriever.construct(vector_store=store, namespace="test")
+        assert await retriever.ainvoke("question") == docs
+        store.mmr_search.assert_awaited_once()
+
+
 # ── Evaluation Unit Tests ─────────────────────────────────────────────────────
+
 
 class TestEvaluation:
     def test_heuristic_scores_range(self):
@@ -274,6 +351,7 @@ class TestEvaluation:
 
 # ── Document Processor Unit Tests ─────────────────────────────────────────────
 
+
 class TestDocumentProcessor:
     def test_chunk_id_deterministic(self):
         from app.services.document_processor import _make_chunk_id
@@ -298,6 +376,7 @@ class TestDocumentProcessor:
 
 
 # ── Prometheus Metrics Tests ──────────────────────────────────────────────────
+
 
 class TestMetrics:
     def test_metrics_endpoint_accessible(self, client):

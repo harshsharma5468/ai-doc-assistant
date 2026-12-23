@@ -2,10 +2,10 @@
 Evaluation endpoints — batch RAGAS evaluation and metrics dashboard.
 Health check endpoint with deep component probing.
 """
+
 from __future__ import annotations
 
 import time
-from typing import Optional
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query
@@ -27,6 +27,7 @@ _start_time = time.time()
 
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
+
 
 @eval_router.post(
     "/",
@@ -69,8 +70,8 @@ async def run_evaluation(
     summary="Get aggregate evaluation metrics",
 )
 async def get_metrics(
+    vector_store: VectorStoreDep,
     namespace: str = Query(default="default"),
-    vector_store: VectorStoreDep = None,
 ):
     stats = await vector_store.get_store_stats(namespace)
     return {
@@ -86,6 +87,7 @@ async def get_metrics(
 
 
 # ── Health ────────────────────────────────────────────────────────────────────
+
 
 @health_router.get("/", response_model=HealthResponse, summary="Deep health check")
 async def health(vector_store: VectorStoreDep):
@@ -140,5 +142,5 @@ async def readiness(vector_store: VectorStoreDep):
     try:
         await vector_store.get_store_stats("default")
         return {"status": "ready"}
-    except Exception:
-        raise HTTPException(status_code=503, detail="Vector store not ready")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Vector store not ready") from exc
