@@ -7,20 +7,24 @@ Implements retrieval-augmented generation with:
   - Windowed conversation memory
   - Source attribution with relevance scores
 """
+
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import structlog
-from langchain.chains import ConversationalRetrievalChain
 from langchain.memory import ConversationBufferWindowMemory
-from langchain.prompts import ChatPromptTemplate, SystemMessagePromptTemplate, HumanMessagePromptTemplate
-from langchain_core.documents import Document
-from langchain_core.retrievers import BaseRetriever
+from langchain.prompts import (
+    ChatPromptTemplate,
+    HumanMessagePromptTemplate,
+    SystemMessagePromptTemplate,
+)
 from langchain_core.callbacks import CallbackManagerForRetrieverRun
+from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from langchain_core.retrievers import BaseRetriever
+from langchain_core.runnables import RunnableLambda, RunnablePassthrough
 
 from app.core.config import get_settings
 from app.models.schemas import (
@@ -54,10 +58,12 @@ Conversation history is provided for continuity. Use it to understand follow-up 
 
 HUMAN_PROMPT = """{question}"""
 
-QA_PROMPT = ChatPromptTemplate.from_messages([
-    SystemMessagePromptTemplate.from_template(SYSTEM_PROMPT),
-    HumanMessagePromptTemplate.from_template(HUMAN_PROMPT),
-])
+QA_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        SystemMessagePromptTemplate.from_template(SYSTEM_PROMPT),
+        HumanMessagePromptTemplate.from_template(HUMAN_PROMPT),
+    ]
+)
 
 CONDENSE_QUESTION_PROMPT = ChatPromptTemplate.from_template(
     """Given the conversation history and the follow-up question, rephrase the follow-up \
@@ -74,6 +80,7 @@ Standalone Question:"""
 
 # ── Custom Retriever ──────────────────────────────────────────────────────────
 
+
 class NamespacedRetriever(BaseRetriever):
     """
     LangChain-compatible retriever that wraps VectorStoreService
@@ -87,7 +94,7 @@ class NamespacedRetriever(BaseRetriever):
     fetch_k: int = 20
     lambda_mult: float = 0.5
     score_threshold: float = 0.3
-    filters: Optional[Dict[str, Any]] = None
+    filters: dict[str, Any] | None = None
 
     class Config:
         arbitrary_types_allowed = True
@@ -97,15 +104,16 @@ class NamespacedRetriever(BaseRetriever):
         query: str,
         *,
         run_manager: CallbackManagerForRetrieverRun,
-    ) -> List[Document]:
+    ) -> list[Document]:
         import asyncio
+
         loop = asyncio.new_event_loop()
         try:
             return loop.run_until_complete(self._async_retrieve(query))
         finally:
             loop.close()
 
-    async def _async_retrieve(self, query: str) -> List[Document]:
+    async def _async_retrieve(self, query: str) -> list[Document]:
         if self.search_type == "mmr":
             return await self.vector_store.mmr_search(
                 query=query,
@@ -129,15 +137,16 @@ class NamespacedRetriever(BaseRetriever):
         self,
         query: str,
         *,
-        run_manager: Optional[Any] = None,
-    ) -> List[Document]:
+        run_manager: Any | None = None,
+    ) -> list[Document]:
         return await self._async_retrieve(query)
 
-    async def aget_relevant_documents(self, query: str) -> List[Document]:
+    async def aget_relevant_documents(self, query: str, **kwargs: Any) -> list[Document]:
         return await self._async_retrieve(query)
 
 
 # ── Reranker ──────────────────────────────────────────────────────────────────
+
 
 class CrossEncoderReranker:
     """
@@ -153,23 +162,27 @@ class CrossEncoderReranker:
         if self._model is None:
             try:
                 from sentence_transformers import CrossEncoder
+
                 self._model = CrossEncoder(self._model_name)
                 logger.info("reranker_loaded", model=self._model_name)
             except Exception as exc:
                 logger.warning("reranker_unavailable", error=str(exc))
 
-    def rerank(self, query: str, docs: List[Document], top_k: int = 5) -> List[Tuple[Document, float]]:
+    def rerank(
+        self, query: str, docs: list[Document], top_k: int = 5
+    ) -> list[tuple[Document, float]]:
         self._load()
         if self._model is None:
             return [(doc, 1.0) for doc in docs[:top_k]]
 
         pairs = [[query, doc.page_content] for doc in docs]
         scores = self._model.predict(pairs)
-        scored = sorted(zip(docs, scores), key=lambda x: x[1], reverse=True)
+        scored = sorted(zip(docs, scores, strict=False), key=lambda x: x[1], reverse=True)
         return scored[:top_k]
 
 
 # ── RAG Chain ─────────────────────────────────────────────────────────────────
+
 
 class RAGPipeline:
     """
@@ -184,7 +197,7 @@ class RAGPipeline:
         self._llm = llm
         self._vector_store = vector_store
         self._reranker = CrossEncoderReranker() if settings.ENABLE_RERANKING else None
-        self._sessions: Dict[str, Dict[str, Any]] = {}
+        self._sessions: dict[str, dict[str, Any]] = {}
 
     # ── Public ────────────────────────────────────────────────────────────
 
@@ -196,8 +209,8 @@ class RAGPipeline:
         search_type: SearchType = SearchType.MMR,
         top_k: int = 5,
         include_sources: bool = True,
-        filters: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        filters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         start = time.perf_counter()
         log = logger.bind(session_id=session_id, namespace=namespace)
         log.info("rag_query_start", question_len=len(question))
@@ -264,7 +277,7 @@ class RAGPipeline:
             "turn_count": self._sessions[session_id]["turn_count"],
         }
 
-    def get_history(self, session_id: str) -> List[ChatMessage]:
+    def get_history(self, session_id: str) -> list[ChatMessage]:
         if session_id not in self._sessions:
             return []
         memory = self._sessions[session_id]["memory"]
@@ -294,7 +307,7 @@ class RAGPipeline:
     def _build_qa_chain(self) -> Any:
         from langchain_core.runnables import RunnableLambda
 
-        def _format_prompt(inputs: Dict[str, Any]) -> Any:
+        def _format_prompt(inputs: dict[str, Any]) -> Any:
             return QA_PROMPT.format_messages(
                 context=inputs["context"],
                 question=inputs["question"],
@@ -303,7 +316,7 @@ class RAGPipeline:
         return RunnableLambda(_format_prompt) | self._llm
 
     @staticmethod
-    def _format_context(docs: List[Document]) -> str:
+    def _format_context(docs: list[Document]) -> str:
         parts = []
         for i, doc in enumerate(docs, 1):
             meta = doc.metadata
@@ -315,10 +328,10 @@ class RAGPipeline:
         return "\n\n---\n\n".join(parts)
 
     @staticmethod
-    def _build_sources(docs: List[Document], scores: List[float]) -> List[SourceReference]:
+    def _build_sources(docs: list[Document], scores: list[float]) -> list[SourceReference]:
         seen: set[str] = set()
         sources = []
-        for doc, score in zip(docs, scores):
+        for doc, score in zip(docs, scores, strict=False):
             meta = doc.metadata
             chunk_id = meta.get("chunk_id", "")
             if chunk_id in seen:
@@ -330,7 +343,8 @@ class RAGPipeline:
                     filename=meta.get("filename", meta.get("source", "Unknown")),
                     chunk_id=chunk_id,
                     page_number=meta.get("page", meta.get("page_number")),
-                    content_snippet=doc.page_content[:300] + ("..." if len(doc.page_content) > 300 else ""),
+                    content_snippet=doc.page_content[:300]
+                    + ("..." if len(doc.page_content) > 300 else ""),
                     relevance_score=min(1.0, max(0.0, float(score))),
                 )
             )

@@ -2,32 +2,33 @@
 Pydantic domain models for the API layer.
 All request/response schemas live here for a single source of truth.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, field_validator
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
-class DocumentStatus(str, Enum):
+
+class DocumentStatus(str, Enum):  # noqa: UP042 - preserve existing enum string behavior
     PENDING = "pending"
     PROCESSING = "processing"
     INDEXED = "indexed"
     FAILED = "failed"
 
 
-class MessageRole(str, Enum):
+class MessageRole(str, Enum):  # noqa: UP042 - preserve existing enum string behavior
     USER = "user"
     ASSISTANT = "assistant"
     SYSTEM = "system"
 
 
-class SearchType(str, Enum):
+class SearchType(str, Enum):  # noqa: UP042 - preserve existing enum string behavior
     SIMILARITY = "similarity"
     MMR = "mmr"
     HYBRID = "hybrid"
@@ -35,14 +36,15 @@ class SearchType(str, Enum):
 
 # ── Document Models ────────────────────────────────────────────────────────────
 
+
 class DocumentMetadata(BaseModel):
     filename: str
     file_type: str
     file_size_bytes: int
-    page_count: Optional[int] = None
-    word_count: Optional[int] = None
-    language: Optional[str] = None
-    custom_metadata: Dict[str, Any] = Field(default_factory=dict)
+    page_count: int | None = None
+    word_count: int | None = None
+    language: str | None = None
+    custom_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class DocumentChunk(BaseModel):
@@ -50,9 +52,9 @@ class DocumentChunk(BaseModel):
     document_id: str
     content: str
     chunk_index: int
-    page_number: Optional[int] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-    embedding: Optional[List[float]] = None
+    page_number: int | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    embedding: list[float] | None = None
 
     class Config:
         json_encoders = {bytes: lambda v: v.decode("utf-8")}
@@ -62,11 +64,11 @@ class DocumentRecord(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     filename: str
     status: DocumentStatus = DocumentStatus.PENDING
-    metadata: Optional[DocumentMetadata] = None
+    metadata: DocumentMetadata | None = None
     chunk_count: int = 0
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
-    error_message: Optional[str] = None
+    error_message: str | None = None
     namespace: str = "default"
 
     model_config = {"from_attributes": True}
@@ -77,11 +79,11 @@ class DocumentUploadResponse(BaseModel):
     filename: str
     status: DocumentStatus
     message: str
-    chunk_count: Optional[int] = None
+    chunk_count: int | None = None
 
 
 class DocumentListResponse(BaseModel):
-    documents: List[DocumentRecord]
+    documents: list[DocumentRecord]
     total: int
     page: int
     page_size: int
@@ -89,31 +91,32 @@ class DocumentListResponse(BaseModel):
 
 # ── Chat / Conversation Models ─────────────────────────────────────────────────
 
+
 class ChatMessage(BaseModel):
     role: MessageRole
     content: str
     timestamp: datetime = Field(default_factory=datetime.utcnow)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class SourceReference(BaseModel):
     document_id: str
     filename: str
     chunk_id: str
-    page_number: Optional[int] = None
+    page_number: int | None = None
     content_snippet: str
     relevance_score: float = Field(ge=0.0, le=1.0)
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4096)
-    session_id: Optional[str] = None
+    session_id: str | None = None
     namespace: str = "default"
     search_type: SearchType = SearchType.MMR
     top_k: int = Field(default=5, ge=1, le=20)
     include_sources: bool = True
     stream: bool = False
-    filters: Optional[Dict[str, Any]] = None
+    filters: dict[str, Any] | None = None
 
     @field_validator("message")
     @classmethod
@@ -124,17 +127,17 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     session_id: str
     answer: str
-    sources: List[SourceReference] = Field(default_factory=list)
+    sources: list[SourceReference] = Field(default_factory=list)
     conversation_turn: int
     latency_ms: float
     model_used: str
-    tokens_used: Optional[int] = None
-    evaluation_scores: Optional[EvaluationScores] = None
+    tokens_used: int | None = None
+    evaluation_scores: EvaluationScores | None = None
 
 
 class ConversationHistory(BaseModel):
     session_id: str
-    messages: List[ChatMessage]
+    messages: list[ChatMessage]
     document_namespace: str
     created_at: datetime
     last_activity: datetime
@@ -143,17 +146,18 @@ class ConversationHistory(BaseModel):
 
 # ── Evaluation Models ──────────────────────────────────────────────────────────
 
+
 class EvaluationScores(BaseModel):
-    answer_relevance: Optional[float] = Field(None, ge=0.0, le=1.0)
-    faithfulness: Optional[float] = Field(None, ge=0.0, le=1.0)
-    context_precision: Optional[float] = Field(None, ge=0.0, le=1.0)
-    context_recall: Optional[float] = Field(None, ge=0.0, le=1.0)
-    answer_correctness: Optional[float] = Field(None, ge=0.0, le=1.0)
+    answer_relevance: float | None = Field(None, ge=0.0, le=1.0)
+    faithfulness: float | None = Field(None, ge=0.0, le=1.0)
+    context_precision: float | None = Field(None, ge=0.0, le=1.0)
+    context_recall: float | None = Field(None, ge=0.0, le=1.0)
+    answer_correctness: float | None = Field(None, ge=0.0, le=1.0)
 
 
 class EvaluationRequest(BaseModel):
-    questions: List[str]
-    ground_truths: Optional[List[str]] = None
+    questions: list[str]
+    ground_truths: list[str] | None = None
     namespace: str = "default"
     sample_size: int = Field(default=10, ge=1, le=100)
 
@@ -163,26 +167,27 @@ class EvaluationReport(BaseModel):
     namespace: str
     sample_size: int
     aggregate_scores: EvaluationScores
-    per_query_scores: List[Dict[str, Any]]
+    per_query_scores: list[dict[str, Any]]
     created_at: datetime = Field(default_factory=datetime.utcnow)
     llm_model: str
-    retriever_config: Dict[str, Any]
+    retriever_config: dict[str, Any]
 
 
 # ── Health / Metrics Models ────────────────────────────────────────────────────
 
+
 class ComponentHealth(BaseModel):
     name: str
     status: str  # "healthy" | "degraded" | "unhealthy"
-    latency_ms: Optional[float] = None
-    details: Optional[str] = None
+    latency_ms: float | None = None
+    details: str | None = None
 
 
 class HealthResponse(BaseModel):
     status: str
     version: str
     environment: str
-    components: List[ComponentHealth]
+    components: list[ComponentHealth]
     uptime_seconds: float
 
 

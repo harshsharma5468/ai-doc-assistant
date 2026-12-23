@@ -3,16 +3,15 @@ Vector store abstraction layer.
 Supports FAISS (local) and ChromaDB (server) with a unified interface.
 MMR retrieval, filtered search, and namespace isolation are first-class.
 """
+
 from __future__ import annotations
 
 import asyncio
-from functools import lru_cache
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, cast
 
 import structlog
-from langchain_core.documents import Document
 from langchain.vectorstores.base import VectorStore
+from langchain_core.documents import Document
 
 from app.core.config import VectorStoreType, get_settings
 
@@ -28,7 +27,7 @@ class VectorStoreService:
 
     def __init__(self, embeddings: Any) -> None:
         self._embeddings = embeddings
-        self._stores: Dict[str, VectorStore] = {}
+        self._stores: dict[str, VectorStore] = {}
         self._lock = asyncio.Lock()
 
     # ── Lifecycle ─────────────────────────────────────────────────────────
@@ -88,10 +87,13 @@ class VectorStoreService:
     async def _persist_faiss(self, namespace: str) -> None:
         store = self._stores.get(namespace)
         if store and settings.VECTOR_STORE_TYPE == VectorStoreType.FAISS:
+            from langchain_community.vectorstores import FAISS
+
+            faiss_store = cast(FAISS, store)
             store_path = settings.VECTOR_STORE_PATH / namespace
             store_path.mkdir(parents=True, exist_ok=True)
             await asyncio.get_event_loop().run_in_executor(
-                None, lambda: store.save_local(str(store_path))
+                None, lambda: faiss_store.save_local(str(store_path))
             )
 
     # ── Chroma ────────────────────────────────────────────────────────────
@@ -100,9 +102,7 @@ class VectorStoreService:
         import chromadb
         from langchain_community.vectorstores import Chroma
 
-        client = chromadb.HttpClient(
-            host=settings.CHROMA_HOST, port=settings.CHROMA_PORT
-        )
+        client = chromadb.HttpClient(host=settings.CHROMA_HOST, port=settings.CHROMA_PORT)
         return Chroma(
             collection_name=namespace,
             embedding_function=self._embeddings,
@@ -111,9 +111,7 @@ class VectorStoreService:
 
     # ── Core Operations ───────────────────────────────────────────────────
 
-    async def add_documents(
-        self, docs: List[Document], namespace: str = "default"
-    ) -> List[str]:
+    async def add_documents(self, docs: list[Document], namespace: str = "default") -> list[str]:
         store = await self.get_or_create_store(namespace)
         loop = asyncio.get_event_loop()
         ids = await loop.run_in_executor(None, lambda: store.add_documents(docs))
@@ -127,16 +125,16 @@ class VectorStoreService:
         namespace: str = "default",
         k: int = 5,
         score_threshold: float = 0.0,
-        filters: Optional[Dict[str, Any]] = None,
-    ) -> List[Tuple[Document, float]]:
+        filters: dict[str, Any] | None = None,
+    ) -> list[tuple[Document, float]]:
         store = await self.get_or_create_store(namespace)
         loop = asyncio.get_event_loop()
 
-        kwargs: Dict[str, Any] = {"k": k}
+        kwargs: dict[str, Any] = {"k": k}
         if filters:
             kwargs["filter"] = filters
 
-        results: List[Tuple[Document, float]] = await loop.run_in_executor(
+        results: list[tuple[Document, float]] = await loop.run_in_executor(
             None,
             lambda: store.similarity_search_with_relevance_scores(query, **kwargs),
         )
@@ -151,12 +149,12 @@ class VectorStoreService:
         k: int = 5,
         fetch_k: int = 20,
         lambda_mult: float = 0.5,
-        filters: Optional[Dict[str, Any]] = None,
-    ) -> List[Document]:
+        filters: dict[str, Any] | None = None,
+    ) -> list[Document]:
         store = await self.get_or_create_store(namespace)
         loop = asyncio.get_event_loop()
 
-        kwargs: Dict[str, Any] = {
+        kwargs: dict[str, Any] = {
             "k": k,
             "fetch_k": fetch_k,
             "lambda_mult": lambda_mult,
@@ -164,16 +162,14 @@ class VectorStoreService:
         if filters:
             kwargs["filter"] = filters
 
-        results: List[Document] = await loop.run_in_executor(
+        results: list[Document] = await loop.run_in_executor(
             None,
             lambda: store.max_marginal_relevance_search(query, **kwargs),
         )
         logger.debug("mmr_search", query_len=len(query), results=len(results))
         return results
 
-    async def delete_by_document_id(
-        self, document_id: str, namespace: str = "default"
-    ) -> int:
+    async def delete_by_document_id(self, document_id: str, namespace: str = "default") -> int:
         store = await self.get_or_create_store(namespace)
         loop = asyncio.get_event_loop()
 
@@ -185,7 +181,9 @@ class VectorStoreService:
             filters={"document_id": document_id},
         )
         chunk_ids = [
-            doc.metadata.get("chunk_id") for doc, _ in results if doc.metadata.get("chunk_id")
+            cast(str, doc.metadata["chunk_id"])
+            for doc, _ in results
+            if doc.metadata.get("chunk_id")
         ]
 
         if chunk_ids:
@@ -198,7 +196,7 @@ class VectorStoreService:
         logger.info("deleted_chunks", document_id=document_id, count=len(chunk_ids))
         return len(chunk_ids)
 
-    async def get_store_stats(self, namespace: str = "default") -> Dict[str, Any]:
+    async def get_store_stats(self, namespace: str = "default") -> dict[str, Any]:
         store = await self.get_or_create_store(namespace)
         try:
             if hasattr(store, "index"):  # FAISS

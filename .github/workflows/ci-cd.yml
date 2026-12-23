@@ -65,7 +65,6 @@ jobs:
       - name: Run pytest
         run: |
           cd backend && pytest tests/ -v --cov=app --cov-report=xml --tb=short
-        continue-on-error: true
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
@@ -96,7 +95,6 @@ jobs:
 
       - name: MyPy type check
         run: cd backend && mypy app --ignore-missing-imports
-        continue-on-error: true
 
   # ─────────────────────────────────────────────────────────────────────────
   # BUILD DOCKER IMAGES
@@ -104,7 +102,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     name: Build Docker Images
-    needs: [lint, test]
+    needs: [lint, test, type-check]
     permissions:
       contents: read
       packages: write

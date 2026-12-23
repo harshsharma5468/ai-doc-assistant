@@ -26,7 +26,7 @@ The evaluation implementation is available for reproducible assessment; no indep
 │   Streamlit  │           FastAPI Backend            │    Infrastructure     │
 │   Frontend   │                                      │                       │
 │              │  ┌──────────────────────────────┐    │  • FAISS / ChromaDB   │
-│  • Chat UI   │  │         RAG Pipeline          │    │  • Redis (memory)     │
+│  • Chat UI   │  │         RAG Pipeline          │    │  • Redis (configured)   │
 │  • Doc upload│  │                               │    │  • Prometheus         │
 │  • Eval dash │  │  Retrieve → Rerank → Generate │    │  • Grafana            │
 │  • Source     │  │                               │    │  • Nginx              │
@@ -47,7 +47,7 @@ The evaluation implementation is available for reproducible assessment; no indep
 | **Retrieval** | MMR (diversity-aware) or similarity search with score threshold |
 | **Reranking** | Cross-encoder `ms-marco-MiniLM-L-6-v2` for precision boost |
 | **LLM** | OpenAI GPT-4o-mini, Anthropic Claude, or fully local Ollama (Llama3) |
-| **Memory** | Windowed conversation buffer per session (Redis-backed) |
+| **Memory** | Windowed in-memory conversation buffer per session (process-local; not Redis-backed) |
 | **Evaluation** | RAGAS: answer relevance, faithfulness, context precision/recall |
 | **Streaming** | Server-Sent Events (SSE) for real-time token streaming |
 | **Observability** | Prometheus metrics + Grafana dashboards + structured JSON logs |
