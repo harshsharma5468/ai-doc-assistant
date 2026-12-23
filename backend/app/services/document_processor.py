@@ -163,4 +163,5 @@ class DocumentProcessor:
 
 def _make_chunk_id(document_id: str, index: int) -> str:
     raw = f"{document_id}:{index}"
-    return hashlib.md5(raw.encode()).hexdigest()
+    # Stable, non-security identifier: keep existing persisted chunk IDs compatible.
+    return hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest()

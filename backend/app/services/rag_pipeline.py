@@ -141,9 +141,6 @@ class NamespacedRetriever(BaseRetriever):
     ) -> list[Document]:
         return await self._async_retrieve(query)
 
-    async def aget_relevant_documents(self, query: str, **kwargs: Any) -> list[Document]:
-        return await self._async_retrieve(query)
-
 
 # ── Reranker ──────────────────────────────────────────────────────────────────
 
@@ -229,7 +226,7 @@ class RAGPipeline:
             filters=filters,
         )
 
-        raw_docs = await retriever.aget_relevant_documents(question)
+        raw_docs = await retriever.ainvoke(question)
 
         # 2. Optionally rerank
         if self._reranker and raw_docs:

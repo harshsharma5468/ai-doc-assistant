@@ -290,6 +290,39 @@ class TestRAGPipeline:
         assert len(sources) == 1
 
 
+class TestSecurityAndCompatibility:
+    def test_chunk_id_is_stable(self, client):
+        from app.services.document_processor import _make_chunk_id
+
+        assert _make_chunk_id("doc-1", 0) == "f84c3d2ac742e306fb806f976a911a65"
+        assert _make_chunk_id("doc-1", 1) != _make_chunk_id("doc-1", 0)
+
+    def test_chat_response_preserves_model_used(self, client):
+        from app.models.schemas import ChatResponse
+
+        result = ChatResponse(
+            session_id="test",
+            answer="ok",
+            conversation_turn=1,
+            latency_ms=1.0,
+            model_used="test-model",
+        )
+        assert result.model_dump()["model_used"] == "test-model"
+
+    @pytest.mark.asyncio
+    async def test_retriever_ainvoke(self, client):
+        from langchain_core.documents import Document
+        from app.services.rag_pipeline import NamespacedRetriever
+
+        docs = [Document(page_content="retrieved")]
+        store = MagicMock()
+        store.mmr_search = AsyncMock(return_value=docs)
+        # Construct without Pydantic validation because the real service is mocked.
+        retriever = NamespacedRetriever.construct(vector_store=store, namespace="test")
+        assert await retriever.ainvoke("question") == docs
+        store.mmr_search.assert_awaited_once()
+
+
 # ── Evaluation Unit Tests ─────────────────────────────────────────────────────
 
 

@@ -10,7 +10,7 @@ from enum import Enum
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -56,8 +56,7 @@ class DocumentChunk(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
     embedding: list[float] | None = None
 
-    class Config:
-        json_encoders = {bytes: lambda v: v.decode("utf-8")}
+    model_config = ConfigDict(json_encoders={bytes: lambda v: v.decode("utf-8")})
 
 
 class DocumentRecord(BaseModel):
@@ -125,6 +124,8 @@ class ChatRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    model_config = ConfigDict(protected_namespaces=("model_validate", "model_dump"))
+
     session_id: str
     answer: str
     sources: list[SourceReference] = Field(default_factory=list)

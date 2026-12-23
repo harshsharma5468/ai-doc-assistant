@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
 
     # ── Server ─────────────────────────────────────────────────────────────
-    HOST: str = "0.0.0.0"
+    HOST: str = "127.0.0.1"
     PORT: int = 8000
     WORKERS: int = 4
     LOG_LEVEL: str = "INFO"
